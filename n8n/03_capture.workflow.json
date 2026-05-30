@@ -1,0 +1,179 @@
+{
+  "name": "CaseBrief — 03 Capture",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "capture",
+        "responseMode": "responseNode"
+      },
+      "id": "79e37650-d274-4236-b2bc-3eb59209c478",
+      "name": "Webhook: add note",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "POST /capture  body: { updates_doc_id, status, date, category, note_body, captured_by, client_name }",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ok",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "04d4e980-1a14-438e-8b14-f84a032ffdc9",
+      "name": "IF: resolved status == ok",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Only append when Stage 2 resolved status is 'ok'. Never append on a guess.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $json;\nconst date = (j.date || new Date().toISOString().slice(0,10));\nconst bullet = `- [${date}] (${j.category}) ${j.note_body}  -- ${j.captured_by}`;\nreturn [{ json: { ...j, bullet_text: bullet, appended_at: new Date().toISOString() } }];"
+      },
+      "id": "aa5b7189-8553-4d2f-97a9-e50899576c8a",
+      "name": "Code: format bullet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.updates_doc_id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ '\\n' + $json.bullet_text }}"
+            }
+          ]
+        }
+      },
+      "id": "5ea4aa90-f59b-44c6-a922-59136911b2cf",
+      "name": "Docs: append bullet (END)",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        900,
+        300
+      ],
+      "notes": "APPEND-ONLY: insert at end of doc. Never edit/reorder existing bullets.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, message: 'Saved to ' + ($json.client_name||'client') + \"'s Updates.\", bullet_text: $json.bullet_text, appended_at: $json.appended_at } }}"
+      },
+      "id": "4ded13e9-a3a0-4a48-b371-52938caa984f",
+      "name": "Respond: saved",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 409,
+        "responseBody": "={{ { ok: false, reason: $json.status } }}"
+      },
+      "id": "c7c2855e-084c-4184-a909-9ddeddcbaf40",
+      "name": "Respond: not appended",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        300
+      ],
+      "notes": "status was needs_disambiguation / mismatch -> ask the user, do not write.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "Webhook: add note": {
+      "main": [
+        [
+          {
+            "node": "IF: resolved status == ok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: resolved status == ok": {
+      "main": [
+        [
+          {
+            "node": "Code: format bullet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond: not appended",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: format bullet": {
+      "main": [
+        [
+          {
+            "node": "Docs: append bullet (END)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Docs: append bullet (END)": {
+      "main": [
+        [
+          {
+            "node": "Respond: saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

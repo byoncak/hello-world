@@ -1,0 +1,446 @@
+{
+  "name": "CaseBrief — 05 Dispatch",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "4e40c25b-3d1e-4620-b573-a6f460d27a80",
+      "name": "Schedule: Monday 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "Weekly sweep, Mon 09:00 firm-local. biweekly handled in the due-filter Code node.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": "={{ $env.CLIENT_DB_SHEET_ID }}",
+        "sheetName": "clients"
+      },
+      "id": "d3c81eb4-1069-4b8b-a526-43f517b9399a",
+      "name": "Sheets: read clients",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = new Date();\nconst weeksSince = (iso) => iso ? Math.floor((today - new Date(iso)) / (7*864e5)) : Infinity;\nconst out = [];\nfor (const it of $input.all()) {\n  const r = it.json;\n  if (String(r.active).toUpperCase() !== 'TRUE') continue;\n  if (r.frequency === 'paused') continue;\n  const w = weeksSince(r.last_contacted);\n  const due = r.frequency === 'weekly' ? w >= 1 : r.frequency === 'biweekly' ? w >= 2 : false;\n  if (due) out.push({ json: r });\n}\nreturn out;"
+      },
+      "id": "64a8d93b-4f92-4ee5-bb6d-8cd5a7947484",
+      "name": "Code: filter active + due",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ],
+      "notes": "active=TRUE and cadence-due vs last_contacted (biweekly anchored to last contact).",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a042d307-c369-492a-80a6-9cc888ec15e9",
+      "name": "Loop: per due client",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "queryString": "={{ \"name = 'Updates' and '\" + $json.folder_id + \"' in parents\" }}"
+      },
+      "id": "a79a876b-da6d-4112-b0e1-664a77f9b5d7",
+      "name": "Drive: find Updates doc in folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        300
+      ],
+      "notes": "Brain stores folder_id, not doc id; locate the Updates doc inside it.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "documentURL": "={{ $json.id }}"
+      },
+      "id": "57aee05a-bafb-48e7-b9a4-75355d9d9f53",
+      "name": "Docs: read Updates",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const client = $node['Loop: per due client'].json;\nconst text = $json.content || $json.text || '';\nconst since = client.last_contacted ? new Date(client.last_contacted) : new Date(0);\nconst lines = String(text).split(/\\r?\\n/).filter(l => /^\\s*-\\s*\\[/.test(l));\nconst bullets = lines.filter(l => {\n  const m = l.match(/\\[(\\d{4}-\\d{2}-\\d{2})\\]/); return m ? new Date(m[1]) > since : false;\n});\nconst period = since.toISOString().slice(0,10) + '..' + new Date().toISOString().slice(0,10);\nreturn [{ json: { client, bullets, period } }];"
+      },
+      "id": "8143ed26-51a9-46fd-b372-9e0bc38c8f36",
+      "name": "Code: bullets since last_contacted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        300
+      ],
+      "notes": "Window to bullets dated AFTER last_contacted. /summarize still re-drops internal defensively.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_URL }}/summarize",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { client_id: $json.client.client_id, client_name: $json.client.name, case_name: $json.client.case_name || null, cadence: $json.client.frequency, period: $json.period, bullets: $json.bullets } }}",
+        "options": {}
+      },
+      "id": "071f2ac0-973a-4a81-a0cb-d12fa2f30ca1",
+      "name": "HTTP: POST /summarize",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        1780,
+        460
+      ],
+      "notes": "The one backend call. Returns { status, summary_text, meta }.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "skipped",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "e9135b40-57f3-463b-925a-8a768f505bcf",
+      "name": "IF: send needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        240,
+        460
+      ],
+      "notes": "Idempotency: skip 'skipped'. (Optionally re-read last_contacted here before sending.)",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resource": "sms",
+        "operation": "send",
+        "from": "={{ $env.TWILIO_FROM }}",
+        "to": "={{ $node['Loop: per due client'].json.phone_e164 }}",
+        "message": "={{ $json.summary_text }}"
+      },
+      "id": "06084762-6854-41b1-b719-740299102a6c",
+      "name": "Twilio: send SMS",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        460,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": "={{ $env.CLIENT_DB_SHEET_ID }}",
+        "sheetName": "clients",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "client_id"
+          ],
+          "value": {
+            "client_id": "={{ $node['HTTP: POST /summarize'].json.client_id }}",
+            "last_contacted": "={{ $now.toISO() }}"
+          }
+        }
+      },
+      "id": "b23e9f70-d70b-4b20-95c5-6240041c7004",
+      "name": "Sheets: write last_contacted",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        680,
+        460
+      ],
+      "notes": "Set col H for the client's row.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.CLIENT_DB_SHEET_ID }}",
+        "sheetName": "sent",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "client_id": "={{ $node['HTTP: POST /summarize'].json.client_id }}",
+            "sent_at": "={{ $now.toISO() }}",
+            "period": "={{ $node['HTTP: POST /summarize'].json.period }}",
+            "message": "={{ $node['HTTP: POST /summarize'].json.summary_text }}",
+            "status": "sent"
+          }
+        }
+      },
+      "id": "faf9f59c-6d65-4b53-b82d-77f24cf5b315",
+      "name": "Sheets: append Sent log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        900,
+        460
+      ],
+      "notes": "Audit trail: every send recorded.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.CLIENT_DB_SHEET_ID }}",
+        "sheetName": "sent",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "client_id": "={{ $node['HTTP: POST /summarize'].json.client_id }}",
+            "sent_at": "={{ $now.toISO() }}",
+            "period": "={{ $node['HTTP: POST /summarize'].json.period }}",
+            "message": "",
+            "status": "={{ $node['HTTP: POST /summarize'].json.status }}"
+          }
+        }
+      },
+      "id": "6498703b-ab85-43d1-9947-c9f386462fbd",
+      "name": "Sheets: append Sent log (skip)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1120,
+        460
+      ],
+      "notes": "Every skip/no-send decision is logged too.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {},
+      "id": "d243bae7-4e6f-4740-974a-9d744b861339",
+      "name": "Loop back",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule: Monday 09:00": {
+      "main": [
+        [
+          {
+            "node": "Sheets: read clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: read clients": {
+      "main": [
+        [
+          {
+            "node": "Code: filter active + due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: filter active + due": {
+      "main": [
+        [
+          {
+            "node": "Loop: per due client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop: per due client": {
+      "main": [
+        [
+          {
+            "node": "Drive: find Updates doc in folder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Drive: find Updates doc in folder": {
+      "main": [
+        [
+          {
+            "node": "Docs: read Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Docs: read Updates": {
+      "main": [
+        [
+          {
+            "node": "Code: bullets since last_contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: bullets since last_contacted": {
+      "main": [
+        [
+          {
+            "node": "HTTP: POST /summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP: POST /summarize": {
+      "main": [
+        [
+          {
+            "node": "IF: send needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF: send needed": {
+      "main": [
+        [
+          {
+            "node": "Twilio: send SMS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets: append Sent log (skip)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twilio: send SMS": {
+      "main": [
+        [
+          {
+            "node": "Sheets: write last_contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: write last_contacted": {
+      "main": [
+        [
+          {
+            "node": "Sheets: append Sent log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: append Sent log": {
+      "main": [
+        [
+          {
+            "node": "Loop back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: append Sent log (skip)": {
+      "main": [
+        [
+          {
+            "node": "Loop back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop back": {
+      "main": [
+        [
+          {
+            "node": "Loop: per due client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

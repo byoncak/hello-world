@@ -1,0 +1,249 @@
+{
+  "name": "CaseBrief — 00 Provision",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "provision",
+        "responseMode": "responseNode"
+      },
+      "id": "49fa6365-0cea-47fc-964c-596a18da7797",
+      "name": "Webhook: add client",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "POST /provision  body: { name, email, phone_e164, frequency }",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": "={{ $env.CLIENT_DB_SHEET_ID }}",
+        "sheetName": "clients"
+      },
+      "id": "d06cf539-e2f8-4d12-96bd-0a40315a813f",
+      "name": "Sheets: read clients (for next id)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        460,
+        300
+      ],
+      "notes": "Read existing client_ids to compute the next C00N.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $items('Sheets: read clients (for next id)').map(i => i.json);\nconst nums = rows.map(r => parseInt(String(r.client_id||'').replace(/\\D/g,''),10)).filter(n=>!isNaN(n));\nconst next = (nums.length ? Math.max(...nums) : 0) + 1;\nconst client_id = 'C' + String(next).padStart(3,'0');\nreturn [{ json: { ...$json, client_id } }];"
+      },
+      "id": "02affd7e-c812-40d3-bf7b-8b56b31ad206",
+      "name": "Code: compute client_id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "operation": "create",
+        "name": "={{ $json.name }}",
+        "options": {
+          "parents": [
+            "={{ $env.INJURY_CASES_FOLDER_ID }}"
+          ]
+        }
+      },
+      "id": "ce0cda79-0ffa-4e7c-af6d-229f757a5d05",
+      "name": "Drive: create client folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        900,
+        300
+      ],
+      "notes": "Create /Injury Cases/[name].",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "copy",
+        "fileId": "={{ $env.TEMPLATE_DOC_ID }}",
+        "options": {
+          "name": "Updates",
+          "parents": [
+            "={{ $node['Drive: create client folder'].json.id }}"
+          ]
+        }
+      },
+      "id": "7b09196a-65f7-4907-8603-94f36fffc90c",
+      "name": "Drive: copy Template -> Updates",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1120,
+        300
+      ],
+      "notes": "Copy the Admin Template doc into the new folder, name it 'Updates'.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $node['Drive: copy Template -> Updates'].json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "=Name: {{ $json.name }}\nEmail: {{ $json.email }}\nPhone: {{ $json.phone_e164 }}\n"
+            }
+          ]
+        }
+      },
+      "id": "176ff549-3d27-43c3-b8b7-ce7704dcd3fc",
+      "name": "Docs: fill Info section",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        300
+      ],
+      "notes": "Write Name/Email/Phone into the Updates doc Info section.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "={{ $env.CLIENT_DB_SHEET_ID }}",
+        "sheetName": "clients",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "client_id": "={{ $json.client_id }}",
+            "name": "={{ $json.name }}",
+            "email": "={{ $json.email }}",
+            "phone_e164": "={{ $json.phone_e164 }}",
+            "frequency": "={{ $json.frequency }}",
+            "folder_id": "={{ $node['Drive: create client folder'].json.id }}",
+            "active": "TRUE"
+          }
+        }
+      },
+      "id": "5ec982ab-1d0d-45a4-ab2d-c63737b67db3",
+      "name": "Sheets: append clients row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1560,
+        300
+      ],
+      "notes": "Append row to 'clients' tab (A-H), active=TRUE.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { client_id: $json.client_id, folder_id: $node['Drive: create client folder'].json.id } }}"
+      },
+      "id": "bf973fed-d4a4-443c-b7a4-b4b66796414b",
+      "name": "Respond: provision-receipt",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: add client": {
+      "main": [
+        [
+          {
+            "node": "Sheets: read clients (for next id)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: read clients (for next id)": {
+      "main": [
+        [
+          {
+            "node": "Code: compute client_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code: compute client_id": {
+      "main": [
+        [
+          {
+            "node": "Drive: create client folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive: create client folder": {
+      "main": [
+        [
+          {
+            "node": "Drive: copy Template -> Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive: copy Template -> Updates": {
+      "main": [
+        [
+          {
+            "node": "Docs: fill Info section",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Docs: fill Info section": {
+      "main": [
+        [
+          {
+            "node": "Sheets: append clients row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: append clients row": {
+      "main": [
+        [
+          {
+            "node": "Respond: provision-receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
