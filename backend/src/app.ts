@@ -1,6 +1,7 @@
-import express, { type Express } from "express";
+import express, { type Express, type Request, type Response, type NextFunction } from "express";
 import { summarizeRouter } from "./routes/summarize.js";
 import { matchRouter } from "./routes/match.js";
+import { clientsRouter } from "./routes/clients.js";
 import type { BuildSummaryDeps } from "./digest/build-summary.js";
 
 export interface AppDeps extends BuildSummaryDeps {}
@@ -11,6 +12,15 @@ export interface AppDeps extends BuildSummaryDeps {}
  */
 export function buildApp(deps: AppDeps): Express {
   const app = express();
+
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type");
+    if (_req.method === "OPTIONS") return res.sendStatus(200);
+    next();
+  });
+
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/healthz", (_req, res) => {
@@ -19,6 +29,7 @@ export function buildApp(deps: AppDeps): Express {
 
   app.use(summarizeRouter(deps));
   app.use(matchRouter());
+  app.use(clientsRouter());
 
   return app;
 }
