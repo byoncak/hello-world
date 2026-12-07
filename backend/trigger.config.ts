@@ -1,8 +1,7 @@
 import { defineConfig } from "@trigger.dev/sdk";
 
 export default defineConfig({
-  // Your project ref, from the Trigger.dev dashboard: Project settings.
-  project: "proj_REPLACE_ME",
+  project: "proj_phpmgiwsbztcpdpnbbdq",
   dirs: ["./src/trigger"],
   maxDuration: 300,
   retries: {
