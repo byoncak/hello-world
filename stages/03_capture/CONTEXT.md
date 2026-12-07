@@ -4,7 +4,8 @@
 Appends the note as a formatted bullet to the client's "Updates" Google Doc.
 
 ## Mode
-Capture. Runs in n8n (Docs append).
+Capture. backend/src/stages/capture.ts, run by the capture-note Trigger.dev task.
+A retried run does not append the same bullet twice.
 
 ## Inputs
 - Layer 4 (working): ../02_route/output/resolved-target.json

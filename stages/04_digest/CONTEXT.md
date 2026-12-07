@@ -5,7 +5,8 @@ On a client's cadence, reads new bullets since last_contacted and writes a
 plain-language case summary. This is the AI step -> backend endpoint.
 
 ## Mode
-Scheduled. Runs in backend (the one "smart" endpoint n8n calls).
+Scheduled. backend/src/digest/ (filter + Claude summarizer), called per client by
+the dispatch-client Trigger.dev task. Also exposed as POST /summarize.
 
 ## Inputs
 - Layer 4 (working): the client's Updates doc (read bullets)

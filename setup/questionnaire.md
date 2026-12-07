@@ -17,8 +17,8 @@
 (Approval gate: OFF — auto-send, logged to the Sent tab.)
 
 ## Tooling
-10. n8n base URL + webhook auth?
-11. Backend /summarize endpoint URL?
+10. Trigger.dev project ref?
+11. Backend URL (front end calls it)?
 12. Twilio account SID, auth token, sending number?
 
 ## Front end

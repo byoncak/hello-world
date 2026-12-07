@@ -1,15 +1,17 @@
 # CaseBrief Backend
 
-The one "smart" endpoint in the CaseBrief architecture. n8n is the spine and does
-all the plumbing (Drive/Docs/Sheets/Twilio); this service does only the parts that
-need intelligence — currently **Stage 4: `POST /summarize`**.
+All CaseBrief stage logic, plus a small HTTP API.
 
-> Status: Foundation (BUILD.md §0) + Stage 4 `/summarize`. The optional Stage 2
-> `/match` endpoint and all n8n workflows are not built here.
+- `src/stages/` — provision (00), capture (02–03), dispatch (04–05) as plain
+  functions over the interfaces in `src/integrations/ports.ts`.
+- `src/integrations/` — Google Sheets/Drive/Docs, Twilio, and in-memory fakes.
+- `src/trigger/` — the Trigger.dev tasks that run the stages, including the
+  Monday digest schedule. Deployment: `../setup/trigger-dev.md`.
+- `src/digest/` — the never-leak filter and the Claude summarizer (Stage 4).
 
 ## Stack
-TypeScript · Node ≥20 · Express · Zod · Vitest. Summarization is provider-agnostic
-(a `Summarizer` interface); the default implementation is Claude.
+TypeScript · Node ≥20 · Express · Zod · Vitest · Trigger.dev. Summarization is
+provider-agnostic (a `Summarizer` interface); the default implementation is Claude.
 
 ## Run
 ```bash
@@ -64,8 +66,8 @@ Response:
   }
 }
 ```
-`400` on schema-invalid input; `502` if the summarizer call fails (nothing is
-emitted — n8n can log the skip).
+`400` on schema-invalid input; `502` if the summarizer call fails (no summary
+text is returned).
 
 ## The never-leak rule
 Per `CLAUDE.md`, `"internal"` notes must never reach a client SMS. The filter
@@ -91,7 +93,7 @@ ANTHROPIC_API_KEY=sk-... npm test                 # also runs the gated live tes
 ```
 
 ## `POST /match`  (Stage 2 — optional fuzzy matcher)
-Stateless. n8n passes the candidate rows it read from the clients tab; the backend
+Stateless. The caller passes the candidate rows it read from the clients tab; the backend
 ranks them (name primary, phone strong-secondary) and either resolves one or asks
 for disambiguation. Never guesses. Contract: `stages/02_route/CONTEXT.md`.
 
@@ -133,7 +135,7 @@ test/                    vitest suites (claude.integration.test.ts is gated on a
 ```
 
 ## Assumptions (flag if wrong)
-- The caller (n8n) has already windowed bullets to "since `last_contacted`", so
+- The caller (dispatch) has already windowed bullets to "since `last_contacted`", so
   `/summarize` does **not** re-filter by date.
 - The firm contact line comes from config (`FIRM_CONTACT_LINE`) with an optional
   per-request override.

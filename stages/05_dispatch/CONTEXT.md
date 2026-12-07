@@ -5,7 +5,14 @@ Sends the case summary to the client via Twilio SMS, records last_contacted, and
 appends to the per-client Sent log.
 
 ## Mode
-Scheduled. Runs in n8n (Twilio send + Sheet writes).
+Scheduled. backend/src/stages/dispatch.ts. The weekly-digest Trigger.dev task runs
+Mondays 9:00 firm time and starts one dispatch-client task per due client.
+
+## Send safety
+A "sending" row is logged before the SMS goes out and a "sent" row after. If a
+period's latest row is "sending" (outcome unknown), dispatch does not resend and
+the run is flagged for review. Only a definite refusal from Twilio (4xx) is
+logged as "failed" and retried.
 
 ## Inputs
 - Layer 4 (working): ../04_digest/output/case-summary.md

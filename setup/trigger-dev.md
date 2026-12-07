@@ -1,0 +1,79 @@
+# Deploying CaseBrief on Trigger.dev
+
+Four tasks live in `backend/src/trigger/tasks.ts`:
+
+| Task | When it runs | What it does |
+|------|--------------|--------------|
+| `provision-client` | Front end "Add Client" | Folder + Updates doc + Sheet row |
+| `capture-note` | Front end "Save Note" | Appends one bullet to the Updates doc |
+| `weekly-digest` | Mondays 9:00 firm time | Finds due clients, starts one `dispatch-client` each |
+| `dispatch-client` | Started by `weekly-digest` | Summarize, send the SMS, log it |
+
+The firm time zone is `FIRM_TIME_ZONE` in `backend/src/trigger/deps.ts`
+(currently `America/Denver`).
+
+## 1. Link the project
+Put your project ref (Trigger.dev dashboard → Project settings, starts with `proj_`)
+in `backend/trigger.config.ts`.
+
+## 2. Google access
+The tasks act as the firm's Google account through OAuth, so the files they
+create belong to that account. (A service account can't own files in a regular
+Drive, so copying the template would fail.)
+
+1. In Google Cloud Console, create a project and enable the Drive, Docs and Sheets APIs.
+2. Create an OAuth client ID of type "Web application". Add
+   `https://developers.google.com/oauthplayground` as an authorized redirect URI.
+3. Go to the OAuth 2.0 Playground. Under the settings gear, tick "Use your own OAuth
+   credentials" and enter the client ID and secret.
+4. Authorize these scopes while signed in as the firm account:
+   `https://www.googleapis.com/auth/drive` and
+   `https://www.googleapis.com/auth/spreadsheets`.
+5. Exchange the code for tokens and copy the refresh token.
+
+If the OAuth app stays in "Testing" mode, Google expires the refresh token after
+7 days. Publish the app (it can stay unverified for a single internal user) so
+the token keeps working.
+
+## 3. Drive and Sheet
+- The Template doc's Info section must contain `{{CLIENT_NAME}}`, `{{CLIENT_EMAIL}}`
+  and `{{CLIENT_PHONE}}`.
+- The Client Database Sheet needs a `clients` tab with headers
+  `client_id, name, email, phone_e164, frequency, folder_id, active, last_contacted`
+  and a `sent` tab with `client_id, sent_at, period, message, status`, in that order.
+  The tasks check the headers and stop if they differ.
+
+## 4. Environment variables
+Set these in the Trigger.dev dashboard → Environment Variables, for each
+environment you use (Development, Production):
+
+| Variable | Value |
+|----------|-------|
+| `GOOGLE_CLIENT_ID` | OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret |
+| `GOOGLE_REFRESH_TOKEN` | From step 2 |
+| `CASEBRIEF_SPREADSHEET_ID` | From the Sheet URL: `/spreadsheets/d/<this>/edit` |
+| `CASEBRIEF_CASES_FOLDER_ID` | From the Injury Cases folder URL: `/folders/<this>` |
+| `CASEBRIEF_TEMPLATE_DOC_ID` | From the Template doc URL: `/document/d/<this>/edit` |
+| `TWILIO_ACCOUNT_SID` | Twilio console |
+| `TWILIO_AUTH_TOKEN` | Twilio console |
+| `TWILIO_FROM_NUMBER` | Your Twilio number, E.164 |
+| `ANTHROPIC_API_KEY` | For the summaries |
+| `FIRM_CONTACT_LINE` | Optional. Last sentence of every SMS |
+| `ON_NO_UPDATES` | Optional. `skip` to send nothing in quiet weeks (default: send a "no updates" text) |
+
+## 5. Run and deploy
+```bash
+cd backend
+npx trigger.dev login       # once
+npm run trigger:dev         # runs tasks locally against the Development environment
+npm run trigger:deploy      # deploys to Production; the Monday schedule starts
+```
+Test `dispatch-client` from the dashboard's Test page with
+`{ "client_id": "C001", "period": "2026-12-07" }` before the first Monday run.
+
+## 6. Alerts
+In the dashboard, add an alert (email or Slack) for failed runs. A
+`dispatch-client` run that returns `needs_review` means a send's outcome is
+unknown. Check Twilio's message log before doing anything else, so the client
+isn't texted twice.

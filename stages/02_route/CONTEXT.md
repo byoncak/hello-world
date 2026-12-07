@@ -5,7 +5,9 @@ Resolves the note's client reference to a specific client_id + Drive folder_id,
 then locates the "Updates" doc inside that folder.
 
 ## Mode
-Capture. Runs in n8n (Sheet lookup); escalates to backend only if fuzzy matching is hard.
+Capture. When the front end already knows the client_id (client detail page),
+backend/src/stages/capture.ts resolves folder_id and the Updates doc directly.
+Free-text references go through backend/src/match/ (POST /match).
 
 ## Inputs
 - Layer 4 (working): ../01_intake/output/structured-note.json

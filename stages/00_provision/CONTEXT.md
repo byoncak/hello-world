@@ -24,9 +24,13 @@ On-demand (triggered by the secretary's "Add Client" action in the front end).
 - New row in the clients Sheet
 - provision-receipt.json (client_id, folder_id) -> output/
 
-## Implementation note (Option B)
-This is pure plumbing -> implement as an n8n workflow (Drive create-folder,
-Drive copy-file, Docs update, Sheets append-row). No backend needed.
+## Implementation
+backend/src/stages/provision.ts, run by the provision-client Trigger.dev task
+(one at a time, so two new clients can't get the same client_id). The Sheet row
+is written last. A retry with the same phone number returns the existing client.
+
+The Template doc must contain the placeholders {{CLIENT_NAME}}, {{CLIENT_EMAIL}}
+and {{CLIENT_PHONE}} in its Info section.
 
 ## Review Gate
 Secretary sees the new client appear in the front-end client list.
