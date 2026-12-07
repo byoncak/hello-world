@@ -1,0 +1,237 @@
+{
+  "name": "00 Provision — New Client",
+  "nodes": [
+    {
+      "id": "cb-00-001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300],
+      "webhookId": "casebrief-provision",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "provision",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "cb-00-002",
+      "name": "Get Existing Clients",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [440, 300],
+      "parameters": {
+        "operation": "getRows",
+        "documentId": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "clients",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-cred",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "cb-00-003",
+      "name": "Generate Client ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 300],
+      "parameters": {
+        "jsCode": "// Find the highest existing C### number and increment by 1.\nconst rows = $('Get Existing Clients').all();\nlet maxNum = 0;\nfor (const row of rows) {\n  const id = (row.json.client_id || '').trim();\n  const m = id.match(/^C(\\d+)$/);\n  if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));\n}\nconst nextNum = String(maxNum + 1).padStart(3, '0');\nreturn [{ json: { client_id: 'C' + nextNum } }];"
+      }
+    },
+    {
+      "id": "cb-00-004",
+      "name": "Create Client Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [880, 300],
+      "parameters": {
+        "resource": "folder",
+        "operation": "create",
+        "name": "={{ $('Webhook').item.json.body.name }}",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "INJURY_CASES_FOLDER_ID_HERE",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-cred",
+          "name": "Google Drive"
+        }
+      }
+    },
+    {
+      "id": "cb-00-005",
+      "name": "Copy Template Doc",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1100, 300],
+      "parameters": {
+        "resource": "file",
+        "operation": "copy",
+        "fileId": {
+          "__rl": true,
+          "value": "TEMPLATE_DOC_ID_HERE",
+          "mode": "id"
+        },
+        "name": "Updates",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Create Client Folder').item.json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-cred",
+          "name": "Google Drive"
+        }
+      }
+    },
+    {
+      "id": "cb-00-006",
+      "name": "Fill Updates Doc Info",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [1320, 300],
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $('Copy Template Doc').item.json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "replaceText",
+              "text": "{{CLIENT_NAME}}",
+              "replaceText": "={{ $('Webhook').item.json.body.name }}"
+            },
+            {
+              "action": "replaceText",
+              "text": "{{CLIENT_EMAIL}}",
+              "replaceText": "={{ $('Webhook').item.json.body.email }}"
+            },
+            {
+              "action": "replaceText",
+              "text": "{{CLIENT_PHONE}}",
+              "replaceText": "={{ $('Webhook').item.json.body.phone_e164 }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "google-docs-cred",
+          "name": "Google Docs"
+        }
+      }
+    },
+    {
+      "id": "cb-00-007",
+      "name": "Append Client Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [1540, 300],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "SPREADSHEET_ID_HERE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "clients",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "client_id":      "={{ $('Generate Client ID').item.json.client_id }}",
+            "name":           "={{ $('Webhook').item.json.body.name }}",
+            "email":          "={{ $('Webhook').item.json.body.email }}",
+            "phone_e164":     "={{ $('Webhook').item.json.body.phone_e164 }}",
+            "frequency":      "={{ $('Webhook').item.json.body.frequency }}",
+            "folder_id":      "={{ $('Create Client Folder').item.json.id }}",
+            "active":         "TRUE",
+            "last_contacted": ""
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-cred",
+          "name": "Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "cb-00-008",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1760, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"ok\": true,\n  \"client_id\": \"{{ $('Generate Client ID').item.json.client_id }}\",\n  \"folder_id\": \"{{ $('Create Client Folder').item.json.id }}\",\n  \"name\": \"{{ $('Webhook').item.json.body.name }}\"\n}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Get Existing Clients", "type": "main", "index": 0 }]]
+    },
+    "Get Existing Clients": {
+      "main": [[{ "node": "Generate Client ID", "type": "main", "index": 0 }]]
+    },
+    "Generate Client ID": {
+      "main": [[{ "node": "Create Client Folder", "type": "main", "index": 0 }]]
+    },
+    "Create Client Folder": {
+      "main": [[{ "node": "Copy Template Doc", "type": "main", "index": 0 }]]
+    },
+    "Copy Template Doc": {
+      "main": [[{ "node": "Fill Updates Doc Info", "type": "main", "index": 0 }]]
+    },
+    "Fill Updates Doc Info": {
+      "main": [[{ "node": "Append Client Row", "type": "main", "index": 0 }]]
+    },
+    "Append Client Row": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "notes": "Stage 00 — Provision a new client. Before activating: replace the four placeholder values below.\n\nPlaceholders to fill:\n  SPREADSHEET_ID_HERE      — the ID from your Client Database Sheet URL\n  INJURY_CASES_FOLDER_ID_HERE — the ID of the /Injury Cases folder in Drive\n  TEMPLATE_DOC_ID_HERE     — the ID of /Admin/Template doc in Drive\n\nTemplate doc must contain these exact placeholder strings:\n  {{CLIENT_NAME}}  {{CLIENT_EMAIL}}  {{CLIENT_PHONE}}\n\nCredentials: connect one Google OAuth2 app to all three credential slots\n(Google Sheets, Google Drive, Google Docs) — same account is fine.\n\nWebhook URL after activation:\n  https://<your-n8n>/webhook/provision\n  POST { name, email, phone_e164, frequency }\n  Returns { ok, client_id, folder_id, name }"
+  }
+}
