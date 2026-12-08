@@ -7,7 +7,7 @@ export default function Layout() {
         <div className="max-w-5xl mx-auto px-4 py-3">
           <Link to="/" className="flex items-center gap-2 w-fit">
             <span className="text-blue-600 font-bold text-xl">⚖</span>
-            <span className="font-semibold text-gray-900 text-lg tracking-tight">CaseBrief</span>
+            <span className="font-semibold text-gray-900 text-lg tracking-tight">BriefCase</span>
           </Link>
         </div>
       </header>

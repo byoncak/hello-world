@@ -1,4 +1,4 @@
-# CaseBrief Setup Questionnaire
+# BriefCase Setup Questionnaire
 
 ## Drive
 1. Name + folder ID of the firm root (e.g. "Injury Cases")?

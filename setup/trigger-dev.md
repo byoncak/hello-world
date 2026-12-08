@@ -1,4 +1,4 @@
-# Deploying CaseBrief on Trigger.dev
+# Deploying BriefCase on Trigger.dev
 
 Four tasks live in `backend/src/trigger/tasks.ts`:
 
@@ -52,9 +52,9 @@ environment you use (Development, Production):
 | `GOOGLE_CLIENT_ID` | OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret |
 | `GOOGLE_REFRESH_TOKEN` | From step 2 |
-| `CASEBRIEF_SPREADSHEET_ID` | From the Sheet URL: `/spreadsheets/d/<this>/edit` |
-| `CASEBRIEF_CASES_FOLDER_ID` | From the Injury Cases folder URL: `/folders/<this>` |
-| `CASEBRIEF_TEMPLATE_DOC_ID` | From the Template doc URL: `/document/d/<this>/edit` |
+| `BRIEFCASE_SPREADSHEET_ID` | From the Sheet URL: `/spreadsheets/d/<this>/edit` |
+| `BRIEFCASE_CASES_FOLDER_ID` | From the Injury Cases folder URL: `/folders/<this>` |
+| `BRIEFCASE_TEMPLATE_DOC_ID` | From the Template doc URL: `/document/d/<this>/edit` |
 | `TWILIO_ACCOUNT_SID` | Twilio console |
 | `TWILIO_AUTH_TOKEN` | Twilio console |
 | `TWILIO_FROM_NUMBER` | Your Twilio number, E.164 |

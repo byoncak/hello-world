@@ -12,6 +12,6 @@ const app = buildApp({
 app.listen(config.port, () => {
   // eslint-disable-next-line no-console
   console.log(
-    `CaseBrief backend listening on :${config.port} (summarizer=${config.summarizer.name})`,
+    `BriefCase backend listening on :${config.port} (summarizer=${config.summarizer.name})`,
   );
 });

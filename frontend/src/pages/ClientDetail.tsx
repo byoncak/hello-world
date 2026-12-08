@@ -70,7 +70,7 @@ const NOTE_CATEGORIES: { value: NewNoteBody['category']; label: string }[] = [
   { value: 'other', label: 'other' },
 ]
 
-const CAPTURED_BY_KEY = 'casebrief_captured_by'
+const CAPTURED_BY_KEY = 'briefcase_captured_by'
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>()

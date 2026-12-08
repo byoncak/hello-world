@@ -1,7 +1,7 @@
-# CaseBrief — Task Router
+# BriefCase — Task Router
 
 ## Workflow Overview
-CaseBrief lets law-firm staff add case notes via a chatbot/form front end. Notes
+BriefCase lets law-firm staff add case notes via a chatbot/form front end. Notes
 land as bullets in each client's "Updates" Google Doc. On a weekly or bi-weekly
 cadence, new bullets are summarized into a plain-language SMS sent via Twilio.
 Front end -> backend -> Trigger.dev tasks (backend/src/trigger/tasks.ts).

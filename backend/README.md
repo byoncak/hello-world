@@ -1,6 +1,6 @@
-# CaseBrief Backend
+# BriefCase Backend
 
-All CaseBrief stage logic, plus a small HTTP API.
+All BriefCase stage logic, plus a small HTTP API.
 
 - `src/stages/` — provision (00), capture (02–03), dispatch (04–05) as plain
   functions over the interfaces in `src/integrations/ports.ts`.

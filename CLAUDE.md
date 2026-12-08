@@ -1,6 +1,6 @@
-# CaseBrief Workspace
+# BriefCase Workspace
 
-You are operating in the CaseBrief ICM workspace — the "brain" for a law-firm
+You are operating in the BriefCase ICM workspace — the "brain" for a law-firm
 case-notes app. Staff add notes via a chatbot/form front end; notes land as
 bullets in each client's "Updates" Google Doc; on a weekly/bi-weekly cadence,
 new bullets are summarized into a plain-language Twilio SMS to the client.

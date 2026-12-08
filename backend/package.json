@@ -1,8 +1,8 @@
 {
-  "name": "casebrief-backend",
+  "name": "briefcase-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "CaseBrief backend: stage logic, Trigger.dev tasks and HTTP API.",
+  "description": "BriefCase backend: stage logic, Trigger.dev tasks and HTTP API.",
   "type": "module",
   "engines": {
     "node": ">=20"

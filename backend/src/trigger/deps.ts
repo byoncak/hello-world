@@ -18,9 +18,9 @@ export function googleDeps(env: NodeJS.ProcessEnv = process.env) {
     clientId: required(env, "GOOGLE_CLIENT_ID"),
     clientSecret: required(env, "GOOGLE_CLIENT_SECRET"),
     refreshToken: required(env, "GOOGLE_REFRESH_TOKEN"),
-    spreadsheetId: required(env, "CASEBRIEF_SPREADSHEET_ID"),
-    casesFolderId: required(env, "CASEBRIEF_CASES_FOLDER_ID"),
-    templateDocId: required(env, "CASEBRIEF_TEMPLATE_DOC_ID"),
+    spreadsheetId: required(env, "BRIEFCASE_SPREADSHEET_ID"),
+    casesFolderId: required(env, "BRIEFCASE_CASES_FOLDER_ID"),
+    templateDocId: required(env, "BRIEFCASE_TEMPLATE_DOC_ID"),
   });
 }
 

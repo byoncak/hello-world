@@ -1,4 +1,4 @@
-# CaseBrief — Implementation Plan
+# BriefCase — Implementation Plan
 
 All stage logic is TypeScript in backend/src/stages/, run as Trigger.dev tasks
 (backend/src/trigger/tasks.ts). Each item maps to a stage contract.
