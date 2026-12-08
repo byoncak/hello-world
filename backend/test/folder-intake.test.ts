@@ -48,7 +48,7 @@ describe("watchClientFolders", () => {
 
     const res = await watchClientFolders(deps, OPTS);
 
-    expect(res).toEqual({ docsCreated: ["f2"], pending: ["f2"] });
+    expect(res).toEqual({ docsCreated: ["f2"], pending: ["f2"], tooYoung: [] });
     const { text } = await files.readUpdatesDoc("f2");
     expect(text).toContain("Name: Jane Doe\nEmail: \nPhone: \n");
   });
@@ -59,7 +59,7 @@ describe("watchClientFolders", () => {
     await watchClientFolders(deps, OPTS);
 
     const res = await watchClientFolders(deps, OPTS);
-    expect(res).toEqual({ docsCreated: [], pending: ["f2"] });
+    expect(res).toEqual({ docsCreated: [], pending: ["f2"], tooYoung: [] });
   });
 
   it("leaves registered, too-new and pre-existing folders alone", async () => {
@@ -68,7 +68,7 @@ describe("watchClientFolders", () => {
     files.seedEmptyFolder("old", "Old Client", "2025-06-01T00:00:00Z");
 
     const res = await watchClientFolders(deps, OPTS);
-    expect(res).toEqual({ docsCreated: [], pending: [] });
+    expect(res).toEqual({ docsCreated: [], pending: [], tooYoung: ["young"] });
     expect(await files.hasUpdatesDoc("young")).toBe(false);
     expect(await files.hasUpdatesDoc("old")).toBe(false);
   });

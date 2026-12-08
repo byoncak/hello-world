@@ -38,6 +38,14 @@ export function folderWatchSince(env: NodeJS.ProcessEnv = process.env): Date {
   return d;
 }
 
+/**
+ * The Apps Script web app address Drive notifies (setup/drive-webhook.gs),
+ * including its ?k= secret. Unset: no Drive subscription, nightly sweep only.
+ */
+export function driveWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  return env.DRIVE_WEBHOOK_URL?.trim() || null;
+}
+
 export function firmToday(): string {
   return localDate(new Date(), FIRM_TIME_ZONE).ymd;
 }

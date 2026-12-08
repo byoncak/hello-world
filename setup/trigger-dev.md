@@ -1,11 +1,13 @@
 # Deploying BriefCase on Trigger.dev
 
-Six tasks live in `backend/src/trigger/tasks.ts`:
+These tasks live in `backend/src/trigger/tasks.ts`:
 
 | Task | When it runs | What it does |
 |------|--------------|--------------|
 | `provision-client` | Front end "Add Client" | Folder + Updates doc + Sheet row |
-| `watch-client-folders` | Every 5 minutes | Finds new client folders in Drive, adds their Updates doc |
+| `scan-client-folders` | When Drive reports a change in Injury Cases (section 7) | Finds new client folders, adds their Updates doc |
+| `nightly-folder-sweep` | 2:00 firm time | The same scan, in case Drive dropped a notification |
+| `renew-drive-watch` | Every 12 hours | Keeps Drive's notifications coming (they lapse after a day) |
 | `check-client-info` | 5 min after the doc, then every 10 min | Adds the Sheet row (paused) once Email + Phone are in the doc |
 | `capture-note` | Front end "Save Note" | Appends one bullet to the Updates doc |
 | `weekly-digest` | Mondays 9:00 firm time | Finds due clients, starts one `dispatch-client` each |
@@ -63,6 +65,7 @@ environment you use (Development, Production):
 | `ANTHROPIC_API_KEY` | For the summaries |
 | `FIRM_CONTACT_LINE` | Optional. Last sentence of every SMS |
 | `ON_NO_UPDATES` | Optional. `skip` to send nothing in quiet weeks (default: send a "no updates" text) |
+| `DRIVE_WEBHOOK_URL` | The Apps Script web app URL with `?k=…` on the end (section 7) |
 | `FOLDER_WATCH_SINCE` | Optional. ISO date; client folders created before it are ignored (default `2026-12-08T00:00:00Z`) |
 
 Every ID is only the part of the URL shown above, with nothing after it (no `?…`).
@@ -82,3 +85,23 @@ In the dashboard, add an alert (email or Slack) for failed runs. A
 `dispatch-client` run that returns `needs_review` means a send's outcome is
 unknown. Check Twilio's message log before doing anything else, so the client
 isn't texted twice.
+
+## 7. Start work the moment a client folder is created
+Drive can only report a change by calling a web address. A small Apps Script in
+the firm's Google account is that address; it starts `scan-client-folders`.
+
+1. Signed in as the firm account, open https://script.google.com and create a
+   new project named "BriefCase Drive relay". Replace the code with the contents
+   of `setup/drive-webhook.gs`.
+2. Project Settings (gear) → Script Properties → add `TRIGGER_SECRET_KEY` with the
+   Production secret key (Trigger.dev dashboard → API keys, starts with `tr_prod_`).
+3. Back in the editor, pick `setup` and click Run. Allow the permissions. The log
+   shows `?k=…`; copy it.
+4. Deploy → New deployment → type "Web app". Execute as: Me. Who has access:
+   Anyone. Deploy, and copy the Web app URL (ends in `/exec`).
+5. In Trigger.dev → Environment Variables → Production, add `DRIVE_WEBHOOK_URL` =
+   the Web app URL followed by the `?k=…` from step 3.
+6. Test page → `renew-drive-watch` → Run once. From then on it renews itself.
+
+If you change the script later, use Deploy → Manage deployments → edit the
+existing deployment, so the URL stays the same.

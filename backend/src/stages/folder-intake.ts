@@ -6,7 +6,8 @@ import { nextClientId } from "./provision.js";
  * Stage 00, folder path: staff make a client folder in Drive by hand.
  * @see stages/00_provision/CONTEXT.md
  *
- * 1. watchClientFolders: a new folder with no Sheet row gets an "Updates" doc
+ * 1. watchClientFolders (run when Drive reports a change in Injury Cases,
+ *    and nightly as a safety net): a new folder with no Sheet row gets an "Updates" doc
  *    from the template, with the folder name filled in and Email/Phone blank.
  * 2. registerFromFolder: once staff have typed Email and Phone into the doc's
  *    Info section, the client gets a Sheet row. It starts paused and inactive:
@@ -34,6 +35,8 @@ export interface WatchResult {
   docsCreated: string[];
   /** Folders with an Updates doc but no Sheet row yet: their info is awaited. */
   pending: string[];
+  /** New folders skipped for being younger than minAgeMs: scan again shortly. */
+  tooYoung: string[];
 }
 
 export async function watchClientFolders(
@@ -45,13 +48,16 @@ export async function watchClientFolders(
     deps.registry.listClients(),
   ]);
   const registered = new Set(clients.map((c) => c.folder_id));
-  const result: WatchResult = { docsCreated: [], pending: [] };
+  const result: WatchResult = { docsCreated: [], pending: [], tooYoung: [] };
 
   for (const f of folders) {
     if (registered.has(f.folderId)) continue;
     const created = Date.parse(f.createdTime);
     if (!(created > opts.createdAfter.getTime())) continue;
-    if (opts.now.getTime() - created < opts.minAgeMs) continue;
+    if (opts.now.getTime() - created < opts.minAgeMs) {
+      result.tooYoung.push(f.folderId);
+      continue;
+    }
 
     if (!(await deps.files.hasUpdatesDoc(f.folderId))) {
       await deps.files.createUpdatesDoc(f.folderId, { name: f.name.trim(), email: "", phone_e164: "" });

@@ -4,7 +4,14 @@ import { provisionClient } from "../stages/provision.js";
 import { captureNote, type CaptureInput } from "../stages/capture.js";
 import { dispatchClient, planDigest } from "../stages/dispatch.js";
 import { registerFromFolder, watchClientFolders } from "../stages/folder-intake.js";
-import { dispatchDeps, FIRM_TIME_ZONE, firmToday, folderWatchSince, googleDeps } from "./deps.js";
+import {
+  dispatchDeps,
+  driveWebhookUrl,
+  FIRM_TIME_ZONE,
+  firmToday,
+  folderWatchSince,
+  googleDeps,
+} from "./deps.js";
 
 /**
  * Every task that adds a client row holds this, so two new clients can never
@@ -37,23 +44,76 @@ async function scheduleInfoCheck(folderId: string, attempt: number) {
   );
 }
 
+/** Only one folder scan at a time, so two can't both add an Updates doc to one folder. */
+const folderScans = concurrencyLimit({ name: "folder-scans", total: 1 });
+
+/** A folder this young may still be getting its doc from provision-client. */
+const MIN_FOLDER_AGE_MS = 45_000;
+
+async function scanFolders() {
+  const res = await watchClientFolders(googleDeps(), {
+    now: new Date(),
+    createdAfter: folderWatchSince(),
+    minAgeMs: MIN_FOLDER_AGE_MS,
+  });
+  if (res.docsCreated.length) logger.info("Created Updates docs", { folders: res.docsCreated });
+  // Attempt 1 is idempotent, so a folder whose check chain already started is a no-op.
+  for (const folderId of res.pending) await scheduleInfoCheck(folderId, 1);
+  if (res.tooYoung.length) {
+    // Come back once they are old enough. One follow-up per minute, however many ask.
+    const minute = Math.floor(Date.now() / 60_000);
+    await scanClientFoldersTask.trigger(
+      { source: "retry" },
+      {
+        delay: "1m",
+        idempotencyKey: await idempotencyKeys.create(`folder-scan-retry-${minute}`, { scope: "global" }),
+      },
+    );
+  }
+  return res;
+}
+
 /**
- * Stage 00 from Drive, part 1: every 5 minutes, find client folders staff made
- * by hand, give each an Updates doc, and start its info checks.
+ * Stage 00 from Drive, part 1: find client folders staff made by hand, give
+ * each an Updates doc, and start its info checks. Started by the Apps Script
+ * web app (setup/drive-webhook.gs) as soon as Drive reports a change in
+ * Injury Cases.
  */
-export const watchClientFoldersTask = schedules.task({
-  id: "watch-client-folders",
-  cron: { pattern: "*/5 * * * *", timezone: FIRM_TIME_ZONE },
+export const scanClientFoldersTask = task({
+  id: "scan-client-folders",
+  concurrency: folderScans,
+  retry: { maxAttempts: 3 },
+  /** source is only for the run history: "drive", "retry" or "manual". */
+  run: async (_payload: { source?: string }) => scanFolders(),
+});
+
+/** Safety net in case Drive drops a notification: one scan a night. */
+export const nightlyFolderSweepTask = schedules.task({
+  id: "nightly-folder-sweep",
+  cron: { pattern: "0 2 * * *", timezone: FIRM_TIME_ZONE, window: "30m" },
+  concurrency: folderScans,
+  run: async () => scanFolders(),
+});
+
+/**
+ * Keeps Drive's subscription on the Injury Cases folder alive. Drive ends each
+ * one after a day, so a new one is made every 12 hours; they overlap, and the
+ * extra notifications are harmless. Run it by hand once after setting
+ * DRIVE_WEBHOOK_URL, to start the first subscription.
+ */
+export const renewDriveWatchTask = schedules.task({
+  id: "renew-drive-watch",
+  cron: { pattern: "7 */12 * * *", timezone: FIRM_TIME_ZONE, window: "10m" },
+  retry: { maxAttempts: 5 },
   run: async () => {
-    const res = await watchClientFolders(googleDeps(), {
-      now: new Date(),
-      createdAfter: folderWatchSince(),
-      minAgeMs: 2 * 60_000,
-    });
-    if (res.docsCreated.length) logger.info("Created Updates docs", { folders: res.docsCreated });
-    // Attempt 1 is idempotent, so a folder whose check chain already started is a no-op.
-    for (const folderId of res.pending) await scheduleInfoCheck(folderId, 1);
-    return res;
+    const address = driveWebhookUrl();
+    if (!address) {
+      logger.warn("DRIVE_WEBHOOK_URL is not set: new folders are only picked up by the nightly sweep.");
+      return { watching: false };
+    }
+    const channel = await googleDeps().folderWatch.watch(address, 24 * 3_600_000);
+    logger.info("Drive will notify on changes in Injury Cases", channel);
+    return { watching: true, ...channel };
   },
 });
 

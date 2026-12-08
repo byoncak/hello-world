@@ -23,10 +23,12 @@ Two ways in:
   frequency, folder_id (the folder just created), active=TRUE.
 
 ## Drive folder path
-1. Every 5 minutes the `watch-client-folders` task looks for folders inside
-   /Injury Cases that have no Sheet row. Folders made before the watcher was
-   switched on (FOLDER_WATCH_SINCE, default 2026-12-08) and folders under
-   2 minutes old are skipped.
+1. When a folder is added to /Injury Cases, Drive notifies the Apps Script relay
+   (setup/drive-webhook.gs), which starts `scan-client-folders`. It looks for
+   folders with no Sheet row. Folders made before the watcher was switched on
+   (FOLDER_WATCH_SINCE, default 2026-12-08) are skipped; folders under 45
+   seconds old are scanned again a minute later. `nightly-folder-sweep` runs the
+   same scan at 2:00 in case a notification was lost.
 2. A new folder gets an "Updates" doc from the template, with Name filled in
    from the folder name and Email / Phone left blank.
 3. Staff type the client's email and phone into the doc's Info section. Any

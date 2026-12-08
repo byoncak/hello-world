@@ -1,6 +1,7 @@
 import { drive, type drive_v3 } from "@googleapis/drive";
 import { docs, type docs_v1 } from "@googleapis/docs";
 import { sheets, type sheets_v4 } from "@googleapis/sheets";
+import { randomUUID } from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
 import { Frequency } from "../schema/client.js";
 import type {
@@ -29,15 +30,42 @@ export interface GoogleConfig {
 export function googleClients(cfg: GoogleConfig) {
   const auth = new OAuth2Client(cfg.clientId, cfg.clientSecret);
   auth.setCredentials({ refresh_token: cfg.refreshToken });
+  const driveApi = drive({ version: "v3", auth });
   return {
     registry: new SheetsRegistry(sheets({ version: "v4", auth }), cfg.spreadsheetId),
-    files: new DriveCaseFiles(
-      drive({ version: "v3", auth }),
-      docs({ version: "v1", auth }),
-      cfg.casesFolderId,
-      cfg.templateDocId,
-    ),
+    files: new DriveCaseFiles(driveApi, docs({ version: "v1", auth }), cfg.casesFolderId, cfg.templateDocId),
+    folderWatch: new DriveFolderWatch(driveApi, cfg.casesFolderId),
   };
+}
+
+/**
+ * Asks Drive to POST to a web address whenever something is added to (or
+ * removed from) the Injury Cases folder. Drive ends each subscription after at
+ * most a day, so it is renewed on a schedule; overlapping ones are harmless.
+ */
+export class DriveFolderWatch {
+  constructor(
+    private readonly driveApi: drive_v3.Drive,
+    private readonly casesFolderId: string,
+  ) {}
+
+  async watch(address: string, ttlMs: number) {
+    const res = await this.driveApi.files.watch({
+      fileId: this.casesFolderId,
+      supportsAllDrives: true,
+      requestBody: {
+        id: randomUUID(),
+        type: "web_hook",
+        address,
+        expiration: String(Date.now() + ttlMs),
+      },
+    });
+    return {
+      channelId: res.data.id ?? null,
+      resourceId: res.data.resourceId ?? null,
+      expiration: res.data.expiration ? new Date(Number(res.data.expiration)).toISOString() : null,
+    };
+  }
 }
 
 const CLIENT_HEADERS = [

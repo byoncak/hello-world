@@ -10,7 +10,7 @@ Front end -> backend -> Trigger.dev tasks (backend/src/trigger/tasks.ts).
 | Stage | Folder | Mode | Code | Trigger.dev task | Output |
 |-------|--------|------|------|------------------|--------|
 | 0 | 00_provision | On-demand | stages/provision.ts | provision-client | Folder + Updates doc + Sheet row |
-| 0 | 00_provision | Drive folder | stages/folder-intake.ts | watch-client-folders -> check-client-info | Updates doc, then Sheet row once Info is filled in |
+| 0 | 00_provision | Drive folder | stages/folder-intake.ts | scan-client-folders (started by Drive) -> check-client-info | Updates doc, then Sheet row once Info is filled in |
 | 1 | 01_intake | Capture | (not built yet) | — | structured-note.json |
 | 2 | 02_route | Capture | stages/capture.ts, match/ | capture-note | client_id, folder_id |
 | 3 | 03_capture | Capture | stages/capture.ts | capture-note | Appended bullet in Updates doc |
