@@ -21,6 +21,9 @@
 - The brain stores/uses folder_id (NOT a doc id). The doc is found inside the folder.
 
 ## Provisioning a new client (stage 00)
+Main path: staff create the client folder by hand; BriefCase adds the Updates
+doc and, once its Info section is filled in, a paused Sheet row. See
+stages/00_provision/CONTEXT.md. The front-end path does all three itself:
 - Create /Injury Cases/[Client Name] folder.
 - Copy /Admin/Template doc into it, rename to "Updates", fill the Info section.
 - Add a row to the Client Database Sheet (status active=TRUE).

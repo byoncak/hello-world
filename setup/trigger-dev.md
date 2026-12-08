@@ -1,10 +1,12 @@
 # Deploying BriefCase on Trigger.dev
 
-Four tasks live in `backend/src/trigger/tasks.ts`:
+Six tasks live in `backend/src/trigger/tasks.ts`:
 
 | Task | When it runs | What it does |
 |------|--------------|--------------|
 | `provision-client` | Front end "Add Client" | Folder + Updates doc + Sheet row |
+| `watch-client-folders` | Every 5 minutes | Finds new client folders in Drive, adds their Updates doc |
+| `check-client-info` | 5 min after the doc, then every 10 min | Adds the Sheet row (paused) once Email + Phone are in the doc |
 | `capture-note` | Front end "Save Note" | Appends one bullet to the Updates doc |
 | `weekly-digest` | Mondays 9:00 firm time | Finds due clients, starts one `dispatch-client` each |
 | `dispatch-client` | Started by `weekly-digest` | Summarize, send the SMS, log it |
@@ -61,6 +63,9 @@ environment you use (Development, Production):
 | `ANTHROPIC_API_KEY` | For the summaries |
 | `FIRM_CONTACT_LINE` | Optional. Last sentence of every SMS |
 | `ON_NO_UPDATES` | Optional. `skip` to send nothing in quiet weeks (default: send a "no updates" text) |
+| `FOLDER_WATCH_SINCE` | Optional. ISO date; client folders created before it are ignored (default `2026-12-08T00:00:00Z`) |
+
+Every ID is only the part of the URL shown above, with nothing after it (no `?…`).
 
 ## 5. Run and deploy
 ```bash

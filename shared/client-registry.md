@@ -30,7 +30,8 @@ This file is the SCHEMA + ACCESS CONTRACT that the stages follow.
 - READ  (02_route):   find row by name/phone match -> folder_id, client_id.
 - READ  (04_digest):  read frequency (E), active (G), last_contacted (H) to decide due.
 - WRITE (05_dispatch): set last_contacted (H); append a row to the sent log.
-- WRITE (00_provision): append a new client row (active=TRUE).
+- WRITE (00_provision): append a new client row (front end: active=TRUE;
+  Drive folder path: frequency=paused, active=FALSE until the client opts in).
 - WRITE (secretary, via front end): toggle active (G), change frequency (E).
 
 ## Matching rules

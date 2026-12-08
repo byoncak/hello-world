@@ -24,6 +24,20 @@ export function googleDeps(env: NodeJS.ProcessEnv = process.env) {
   });
 }
 
+/**
+ * The folder watcher only looks at client folders created after this, so
+ * folders that existed before it was switched on are left alone.
+ * Override with FOLDER_WATCH_SINCE (ISO-8601).
+ */
+const DEFAULT_FOLDER_WATCH_SINCE = "2026-12-08T00:00:00Z";
+
+export function folderWatchSince(env: NodeJS.ProcessEnv = process.env): Date {
+  const raw = env.FOLDER_WATCH_SINCE?.trim() || DEFAULT_FOLDER_WATCH_SINCE;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) throw new Error(`FOLDER_WATCH_SINCE is not a date: ${raw}`);
+  return d;
+}
+
 export function firmToday(): string {
   return localDate(new Date(), FIRM_TIME_ZONE).ymd;
 }

@@ -5,6 +5,7 @@ import { OAuth2Client } from "google-auth-library";
 import { Frequency } from "../schema/client.js";
 import type {
   CaseFiles,
+  ClientFolder,
   ClientInfo,
   ClientRegistry,
   ClientRow,
@@ -210,8 +211,35 @@ export class DriveCaseFiles implements CaseFiles {
     return { docId };
   }
 
-  /** The doc is found inside the folder; only folder_id is stored. */
-  private async updatesDocId(folderId: string): Promise<string> {
+  async listClientFolders(): Promise<ClientFolder[]> {
+    const out: ClientFolder[] = [];
+    let pageToken: string | undefined;
+    do {
+      const res = await this.driveApi.files.list({
+        q:
+          `'${this.casesFolderId.replace(/'/g, "\\'")}' in parents and ` +
+          "mimeType = 'application/vnd.google-apps.folder' and trashed = false",
+        fields: "nextPageToken, files(id, name, createdTime)",
+        pageSize: 1000,
+        pageToken,
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+      });
+      for (const f of res.data.files ?? []) {
+        if (!f.id || !f.name || !f.createdTime) continue;
+        if (f.name.trim().toLowerCase() === "admin") continue;
+        out.push({ folderId: f.id, name: f.name, createdTime: f.createdTime });
+      }
+      pageToken = res.data.nextPageToken ?? undefined;
+    } while (pageToken);
+    return out;
+  }
+
+  async hasUpdatesDoc(folderId: string) {
+    return (await this.findUpdatesDocs(folderId)).length > 0;
+  }
+
+  private async findUpdatesDocs(folderId: string): Promise<string[]> {
     const res = await this.driveApi.files.list({
       q:
         `'${folderId.replace(/'/g, "\\'")}' in parents and name = 'Updates' and ` +
@@ -220,11 +248,16 @@ export class DriveCaseFiles implements CaseFiles {
       supportsAllDrives: true,
       includeItemsFromAllDrives: true,
     });
-    const found = res.data.files ?? [];
-    if (found.length !== 1 || !found[0]?.id) {
+    return (res.data.files ?? []).flatMap((f) => (f.id ? [f.id] : []));
+  }
+
+  /** The doc is found inside the folder; only folder_id is stored. */
+  private async updatesDocId(folderId: string): Promise<string> {
+    const found = await this.findUpdatesDocs(folderId);
+    if (found.length !== 1 || !found[0]) {
       throw new Error(`Expected exactly one "Updates" doc in folder ${folderId}, found ${found.length}`);
     }
-    return found[0].id;
+    return found[0];
   }
 
   async readUpdatesDoc(folderId: string) {

@@ -44,9 +44,21 @@ export interface ClientInfo {
   phone_e164: string;
 }
 
+/** A client folder directly inside the Injury Cases folder. */
+export interface ClientFolder {
+  folderId: string;
+  name: string;
+  /** ISO-8601, from Drive. */
+  createdTime: string;
+}
+
 /** Drive folders + each client's "Updates" doc. */
 export interface CaseFiles {
   createClientFolder(name: string): Promise<{ folderId: string }>;
+  /** Folders directly inside the Injury Cases folder, except Admin; trashed ones left out. */
+  listClientFolders(): Promise<ClientFolder[]>;
+  /** Whether the folder holds an "Updates" doc (and the folder still exists). */
+  hasUpdatesDoc(folderId: string): Promise<boolean>;
   /** Copy the Admin template into the folder as "Updates" and fill its Info section. */
   createUpdatesDoc(folderId: string, info: ClientInfo): Promise<{ docId: string }>;
   /** Full plain text of the folder's single "Updates" doc. */

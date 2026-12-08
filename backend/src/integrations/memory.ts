@@ -1,5 +1,6 @@
 import {
   type CaseFiles,
+  type ClientFolder,
   type ClientInfo,
   type ClientRegistry,
   type ClientRow,
@@ -45,21 +46,34 @@ export const TEMPLATE_TEXT =
   "Info\nName: {{CLIENT_NAME}}\nEmail: {{CLIENT_EMAIL}}\nPhone: {{CLIENT_PHONE}}\n\nCase notes\n";
 
 export class MemoryCaseFiles implements CaseFiles {
-  folders = new Map<string, { name: string; docId: string | null }>();
+  folders = new Map<string, { name: string; docId: string | null; createdTime: string }>();
   docs = new Map<string, string>();
   private seq = 0;
 
   /** Seed a folder that already has an Updates doc. */
-  seed(folderId: string, name: string, text: string) {
+  seed(folderId: string, name: string, text: string, createdTime = "2026-01-01T00:00:00Z") {
     const docId = `doc_${folderId}`;
-    this.folders.set(folderId, { name, docId });
+    this.folders.set(folderId, { name, docId, createdTime });
     this.docs.set(docId, text);
+  }
+
+  /** Seed a folder with no Updates doc, as staff would make it by hand in Drive. */
+  seedEmptyFolder(folderId: string, name: string, createdTime: string) {
+    this.folders.set(folderId, { name, docId: null, createdTime });
   }
 
   async createClientFolder(name: string) {
     const folderId = `folder_${++this.seq}`;
-    this.folders.set(folderId, { name, docId: null });
+    this.folders.set(folderId, { name, docId: null, createdTime: new Date().toISOString() });
     return { folderId };
+  }
+
+  async listClientFolders(): Promise<ClientFolder[]> {
+    return [...this.folders].map(([folderId, f]) => ({ folderId, name: f.name, createdTime: f.createdTime }));
+  }
+
+  async hasUpdatesDoc(folderId: string) {
+    return Boolean(this.folders.get(folderId)?.docId);
   }
 
   async createUpdatesDoc(folderId: string, info: ClientInfo) {

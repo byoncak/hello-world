@@ -10,6 +10,7 @@ Front end -> backend -> Trigger.dev tasks (backend/src/trigger/tasks.ts).
 | Stage | Folder | Mode | Code | Trigger.dev task | Output |
 |-------|--------|------|------|------------------|--------|
 | 0 | 00_provision | On-demand | stages/provision.ts | provision-client | Folder + Updates doc + Sheet row |
+| 0 | 00_provision | Drive folder | stages/folder-intake.ts | watch-client-folders -> check-client-info | Updates doc, then Sheet row once Info is filled in |
 | 1 | 01_intake | Capture | (not built yet) | — | structured-note.json |
 | 2 | 02_route | Capture | stages/capture.ts, match/ | capture-note | client_id, folder_id |
 | 3 | 03_capture | Capture | stages/capture.ts | capture-note | Appended bullet in Updates doc |
@@ -26,6 +27,6 @@ Code paths are relative to backend/src/.
 - shared/client-registry.md — Client Database Sheet contract + Sent log
 
 ## Running the Pipeline
-- Add client: front end -> stage 00.
+- Add client: make a folder in /Injury Cases (main path), or front end -> stage 00.
 - Add note:   front end -> 01 -> 02 -> 03 (capture path).
 - Digest:     scheduler -> 04 -> 05 per due client (scheduled path).

@@ -5,7 +5,10 @@ Creates everything a new client needs: their Drive folder, their "Updates" doc
 (from the Admin template), and their row in the Client Database Sheet.
 
 ## Mode
-On-demand (triggered by the secretary's "Add Client" action in the front end).
+Two ways in:
+- **Drive folder (main path):** staff create a folder for the client inside
+  /Injury Cases in Google Drive.
+- **Front end:** the secretary's "Add Client" action.
 
 ## Inputs
 - Layer 4 (working): new client details (name, email, phone_e164, frequency)
@@ -18,6 +21,27 @@ On-demand (triggered by the secretary's "Add Client" action in the front end).
 - Fill the Updates doc Info section: Name / Email / Phone.
 - Append a row to the "clients" tab: new client_id, name, email, phone_e164,
   frequency, folder_id (the folder just created), active=TRUE.
+
+## Drive folder path
+1. Every 5 minutes the `watch-client-folders` task looks for folders inside
+   /Injury Cases that have no Sheet row. Folders made before the watcher was
+   switched on (FOLDER_WATCH_SINCE, default 2026-12-08) and folders under
+   2 minutes old are skipped.
+2. A new folder gets an "Updates" doc from the template, with Name filled in
+   from the folder name and Email / Phone left blank.
+3. Staff type the client's email and phone into the doc's Info section. Any
+   common US phone format works; other countries need a leading +.
+4. `check-client-info` reads the Info section 5 minutes after the doc appears,
+   then every 10 minutes until Email and Phone are both there.
+5. It then adds the Sheet row with frequency=paused and active=FALSE. Nobody is
+   texted until the client opts in and staff set frequency (weekly/biweekly)
+   and active=TRUE.
+6. If the phone number is already on another client's row, checks stop and the
+   run fails with an error, so a person can sort it out. If the folder is
+   deleted, checks stop.
+
+Code: backend/src/stages/folder-intake.ts. Both paths share a one-at-a-time
+limit when writing rows, so two new clients can't get the same client_id.
 
 ## Outputs
 - New client folder + Updates doc in Drive
