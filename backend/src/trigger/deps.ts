@@ -1,6 +1,8 @@
 import { loadConfig } from "../config.js";
 import { googleClients } from "../integrations/google.js";
 import { TwilioSms } from "../integrations/twilio.js";
+import { AllNotifiers, GmailNotifier, SlackNotifier, TeamsNotifier } from "../integrations/notify.js";
+import type { StaffNotifier } from "../integrations/ports.js";
 import type { DispatchDeps } from "../stages/dispatch.js";
 import { localDate } from "../stages/schedule.js";
 
@@ -44,6 +46,28 @@ export function folderWatchSince(env: NodeJS.ProcessEnv = process.env): Date {
  */
 export function driveWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   return env.DRIVE_WEBHOOK_URL?.trim() || null;
+}
+
+/**
+ * Who is reminded when a new client folder's Info section stays empty. Each
+ * channel is optional; with none set, nobody is reminded.
+ */
+export function staffNotifier(env: NodeJS.ProcessEnv = process.env): StaffNotifier | null {
+  const channels: { name: string; notifier: StaffNotifier }[] = [];
+  const slack = env.REMINDER_SLACK_WEBHOOK_URL?.trim();
+  if (slack) channels.push({ name: "Slack", notifier: new SlackNotifier(slack) });
+  const teams = env.REMINDER_TEAMS_WEBHOOK_URL?.trim();
+  if (teams) channels.push({ name: "Teams", notifier: new TeamsNotifier(teams) });
+  const to = (env.REMINDER_EMAIL_TO ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (to.length) channels.push({ name: "Email", notifier: new GmailNotifier(googleDeps(env).auth, to) });
+  return channels.length ? new AllNotifiers(channels) : null;
+}
+
+/** How long a new folder may wait for its client info before staff are reminded. */
+export function reminderAfterMs(env: NodeJS.ProcessEnv = process.env): number {
+  const hours = Number(env.INFO_REMINDER_AFTER_HOURS ?? 4);
+  if (!Number.isFinite(hours) || hours <= 0) throw new Error(`INFO_REMINDER_AFTER_HOURS must be a positive number`);
+  return hours * 3_600_000;
 }
 
 export function firmToday(): string {

@@ -34,7 +34,10 @@ Two ways in:
 3. Staff type the client's email and phone into the doc's Info section. Any
    common US phone format works; other countries need a leading +.
 4. `check-client-info` reads the Info section 5 minutes after the doc appears,
-   then every 10 minutes until Email and Phone are both there.
+   then every 10 minutes for the first day and hourly after that, until Email
+   and Phone are both there. If staff reminders are set up (Slack, Teams and/or
+   email; setup/trigger-dev.md section 8), staff are reminded once the folder has
+   waited INFO_REMINDER_AFTER_HOURS (default 4), then once a day.
 5. It then adds the Sheet row with frequency=paused and active=FALSE. Nobody is
    texted until the client opts in and staff set frequency (weekly/biweekly)
    and active=TRUE.

@@ -35,6 +35,8 @@ export function googleClients(cfg: GoogleConfig) {
     registry: new SheetsRegistry(sheets({ version: "v4", auth }), cfg.spreadsheetId),
     files: new DriveCaseFiles(driveApi, docs({ version: "v1", auth }), cfg.casesFolderId, cfg.templateDocId),
     folderWatch: new DriveFolderWatch(driveApi, cfg.casesFolderId),
+    /** Signed-in OAuth client, for sending staff email through Gmail. */
+    auth,
   };
 }
 

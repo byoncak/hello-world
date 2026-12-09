@@ -8,7 +8,7 @@ These tasks live in `backend/src/trigger/tasks.ts`:
 | `scan-client-folders` | When Drive reports a change in Injury Cases (section 7) | Finds new client folders, adds their Updates doc |
 | `nightly-folder-sweep` | 2:00 firm time | The same scan, in case Drive dropped a notification |
 | `renew-drive-watch` | Every 12 hours | Keeps Drive's notifications coming (they lapse after a day) |
-| `check-client-info` | 5 min after the doc, then every 10 min | Adds the Sheet row (paused) once Email + Phone are in the doc |
+| `check-client-info` | 5 min after the doc, every 10 min for a day, then hourly | Adds the Sheet row (paused) once Email + Phone are in the doc; reminds staff if it waits too long |
 | `capture-note` | Front end "Save Note" | Appends one bullet to the Updates doc |
 | `weekly-digest` | Mondays 9:00 firm time | Finds due clients, starts one `dispatch-client` each |
 | `dispatch-client` | Started by `weekly-digest` | Summarize, send the SMS, log it |
@@ -66,6 +66,10 @@ environment you use (Development, Production):
 | `FIRM_CONTACT_LINE` | Optional. Last sentence of every SMS |
 | `ON_NO_UPDATES` | Optional. `skip` to send nothing in quiet weeks (default: send a "no updates" text) |
 | `DRIVE_WEBHOOK_URL` | The Apps Script web app URL with `?k=…` on the end (section 7) |
+| `INFO_REMINDER_AFTER_HOURS` | Optional. Hours a new folder may wait for its client info before staff are reminded (default 4) |
+| `REMINDER_SLACK_WEBHOOK_URL` | Optional. Slack reminders (section 8) |
+| `REMINDER_TEAMS_WEBHOOK_URL` | Optional. Microsoft Teams reminders (section 8) |
+| `REMINDER_EMAIL_TO` | Optional. Email reminders to these addresses, comma-separated (section 8) |
 | `FOLDER_WATCH_SINCE` | Optional. ISO date; client folders created before it are ignored (default `2026-12-08T00:00:00Z`) |
 
 Every ID is only the part of the URL shown above, with nothing after it (no `?…`).
@@ -105,3 +109,21 @@ the firm's Google account is that address; it starts `scan-client-folders`.
 
 If you change the script later, use Deploy → Manage deployments → edit the
 existing deployment, so the URL stays the same.
+
+## 8. Reminders when a new folder's client info is missing
+If a client folder's Updates doc still has no email or phone after
+`INFO_REMINDER_AFTER_HOURS` (default 4), BriefCase reminds staff, then once a day
+until it is filled in. Set up any of these; with none, nobody is reminded.
+
+**Slack.** At https://api.slack.com/apps create an app → Incoming Webhooks → on →
+Add New Webhook to Workspace → pick the channel. Put the URL in
+`REMINDER_SLACK_WEBHOOK_URL`.
+
+**Microsoft Teams.** In the channel: ⋯ → Workflows → "Post to a channel when a
+webhook request is received" → pick the team and channel → copy the URL into
+`REMINDER_TEAMS_WEBHOOK_URL`.
+
+**Email.** Sent from the firm's Google account through Gmail. Redo step 2.4–2.5,
+adding the scope `https://www.googleapis.com/auth/gmail.send` to the two there, and
+replace `GOOGLE_REFRESH_TOKEN` with the new token. Then set `REMINDER_EMAIL_TO`,
+e.g. `intake@firm.com, paralegal@firm.com`.

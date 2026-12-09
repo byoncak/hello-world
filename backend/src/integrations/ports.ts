@@ -84,3 +84,8 @@ export class SmsRejectedError extends Error {
     this.name = "SmsRejectedError";
   }
 }
+
+/** Sends a short message to staff (Slack, Teams and/or email). */
+export interface StaffNotifier {
+  notify(message: { subject: string; text: string }): Promise<void>;
+}

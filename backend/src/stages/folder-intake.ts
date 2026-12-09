@@ -131,7 +131,7 @@ export function toE164(raw: string): string | null {
 export type RegisterResult =
   | { status: "registered"; client: ClientRow }
   | { status: "already_registered"; client: ClientRow }
-  | { status: "incomplete"; missing: InfoField[] }
+  | { status: "incomplete"; missing: InfoField[]; folder_name: string; doc_id: string }
   /** The phone number belongs to another client's row: a person must sort it out. */
   | { status: "duplicate_phone"; other_client_id: string }
   /** The folder was deleted or moved out of Injury Cases, or its Updates doc is gone. */
@@ -146,13 +146,14 @@ export async function registerFromFolder(
   if (existing) return { status: "already_registered", client: existing };
 
   const folders = await deps.files.listClientFolders();
-  if (!folders.some((f) => f.folderId === folderId)) return { status: "folder_gone" };
+  const folder = folders.find((f) => f.folderId === folderId);
+  if (!folder) return { status: "folder_gone" };
   if (!(await deps.files.hasUpdatesDoc(folderId))) return { status: "folder_gone" };
 
-  const { text } = await deps.files.readUpdatesDoc(folderId);
+  const { docId, text } = await deps.files.readUpdatesDoc(folderId);
   const info = parseClientInfo(text);
   if (info.missing.length > 0 || !info.name || !info.email || !info.phone_e164) {
-    return { status: "incomplete", missing: info.missing };
+    return { status: "incomplete", missing: info.missing, folder_name: folder.name.trim(), doc_id: docId };
   }
 
   const dup = clients.find((c) => c.phone_e164 === info.phone_e164);
@@ -171,4 +172,53 @@ export async function registerFromFolder(
   };
   await deps.registry.appendClient(client);
   return { status: "registered", client };
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+export interface InfoCheckState {
+  /** When the first check was scheduled (the Updates doc appeared). ISO-8601. */
+  started_at: string;
+  /** When staff were last reminded, if ever. ISO-8601. */
+  last_reminder_at?: string | null;
+}
+
+export interface NextInfoCheck {
+  /** Minutes until the next check: every 10 for the first day, then hourly. */
+  delayMinutes: number;
+  /** Whether to remind staff now: first after reminderAfterMs, then once a day. */
+  remind: boolean;
+}
+
+export function planNextInfoCheck(
+  state: InfoCheckState,
+  now: Date,
+  opts: { reminderAfterMs: number; canRemind: boolean },
+): NextInfoCheck {
+  const elapsed = now.getTime() - Date.parse(state.started_at);
+  const delayMinutes = elapsed < 24 * HOUR ? 10 : 60;
+
+  let remind = false;
+  if (opts.canRemind && elapsed >= opts.reminderAfterMs) {
+    const last = state.last_reminder_at ? Date.parse(state.last_reminder_at) : null;
+    remind = last === null || now.getTime() - last >= 24 * HOUR;
+  }
+  return { delayMinutes, remind };
+}
+
+const FIELD_LABEL: Record<InfoField, string> = { name: "name", email: "email", phone: "phone number" };
+
+/** The reminder staff get when a folder's Info section is still not filled in. */
+export function infoReminderText(r: { folder_name: string; doc_id: string; missing: InfoField[] }, waitingMs: number) {
+  const hours = Math.floor(waitingMs / HOUR);
+  const waited = hours >= 48 ? `${Math.floor(hours / 24)} days` : `${hours} hours`;
+  const missing = r.missing.map((f) => FIELD_LABEL[f]).join(" and ");
+  return {
+    subject: `BriefCase: "${r.folder_name}" still needs the client's ${missing}`,
+    text:
+      `The client folder "${r.folder_name}" was created ${waited} ago, but its Updates doc ` +
+      `still has no ${missing}. Fill in the Info section so BriefCase can add the client:\n` +
+      `https://docs.google.com/document/d/${r.doc_id}/edit`,
+  };
 }

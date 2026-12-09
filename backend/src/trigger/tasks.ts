@@ -3,7 +3,13 @@ import type { NewClientBody } from "../schema/client.js";
 import { provisionClient } from "../stages/provision.js";
 import { captureNote, type CaptureInput } from "../stages/capture.js";
 import { dispatchClient, planDigest } from "../stages/dispatch.js";
-import { registerFromFolder, watchClientFolders } from "../stages/folder-intake.js";
+import {
+  infoReminderText,
+  planNextInfoCheck,
+  registerFromFolder,
+  watchClientFolders,
+  type InfoCheckState,
+} from "../stages/folder-intake.js";
 import {
   dispatchDeps,
   driveWebhookUrl,
@@ -11,6 +17,8 @@ import {
   firmToday,
   folderWatchSince,
   googleDeps,
+  reminderAfterMs,
+  staffNotifier,
 } from "./deps.js";
 
 /**
@@ -27,21 +35,32 @@ export const provisionClientTask = task({
   run: async (payload: NewClientBody) => provisionClient(payload, googleDeps()),
 });
 
-/** First check 5 minutes after the Updates doc appears; then every 10 minutes. */
-const FIRST_INFO_CHECK = "5m";
-const NEXT_INFO_CHECK = "10m";
+type InfoCheckPayload = { folder_id: string; attempt: number } & Partial<InfoCheckState>;
 
-async function scheduleInfoCheck(folderId: string, attempt: number) {
-  await checkClientInfoTask.trigger(
-    { folder_id: folderId, attempt },
-    {
-      delay: attempt === 1 ? FIRST_INFO_CHECK : NEXT_INFO_CHECK,
-      // One check per folder per attempt number, however often this is called.
-      idempotencyKey: await idempotencyKeys.create(`client-info-${folderId}-${attempt}`, {
-        scope: "global",
-      }),
-    },
-  );
+/**
+ * Starts a folder's info checks: the first 5 minutes after its Updates doc
+ * appears. The scan calls this for every waiting folder on every run, so the
+ * key keeps it to one chain per folder; its long TTL stops a second chain
+ * starting after the default 30 days.
+ */
+async function startInfoChecks(folderId: string) {
+  const payload: InfoCheckPayload = { folder_id: folderId, attempt: 1, started_at: new Date().toISOString() };
+  await checkClientInfoTask.trigger(payload, {
+    delay: "5m",
+    idempotencyKey: await idempotencyKeys.create(`client-info-${folderId}-1`, { scope: "global" }),
+    idempotencyKeyTTL: "365d",
+  });
+}
+
+/** The next check in a folder's chain. The key makes this a no-op when a retry repeats it. */
+async function continueInfoChecks(state: InfoCheckPayload & InfoCheckState, delayMinutes: number) {
+  const next: InfoCheckPayload = { ...state, attempt: state.attempt + 1 };
+  await checkClientInfoTask.trigger(next, {
+    delay: `${delayMinutes}m`,
+    idempotencyKey: await idempotencyKeys.create(`client-info-${state.folder_id}-${next.attempt}`, {
+      scope: "global",
+    }),
+  });
 }
 
 /** Only one folder scan at a time, so two can't both add an Updates doc to one folder. */
@@ -58,7 +77,7 @@ async function scanFolders() {
   });
   if (res.docsCreated.length) logger.info("Created Updates docs", { folders: res.docsCreated });
   // Attempt 1 is idempotent, so a folder whose check chain already started is a no-op.
-  for (const folderId of res.pending) await scheduleInfoCheck(folderId, 1);
+  for (const folderId of res.pending) await startInfoChecks(folderId);
   if (res.tooYoung.length) {
     // Come back once they are old enough. One follow-up per minute, however many ask.
     const minute = Math.floor(Date.now() / 60_000);
@@ -119,27 +138,47 @@ export const renewDriveWatchTask = schedules.task({
 
 /**
  * Stage 00 from Drive, part 2: once Email and Phone are in the Updates doc,
- * add the Sheet row (paused, inactive). Until then, check again in 10 minutes.
+ * add the Sheet row (paused, inactive). Until then, check again: every 10
+ * minutes for the first day, then hourly. If staff reminders are set up, they
+ * go out once the folder has waited INFO_REMINDER_AFTER_HOURS, then daily.
  */
 export const checkClientInfoTask = task({
   id: "check-client-info",
   concurrency: clientRows,
   retry: { maxAttempts: 3 },
-  run: async (payload: { folder_id: string; attempt: number }) => {
+  run: async (payload: InfoCheckPayload) => {
+    const now = new Date();
+    // Checks started before this version carry no start time; count from now.
+    const state = { ...payload, started_at: payload.started_at ?? now.toISOString() };
+    const notifier = staffNotifier();
+    const plan = planNextInfoCheck(state, now, { reminderAfterMs: reminderAfterMs(), canRemind: notifier !== null });
+
     let res;
     try {
       res = await registerFromFolder(payload.folder_id, googleDeps());
     } catch (err) {
       // Keep the chain alive even if every retry of this run fails. The key makes
       // this a no-op on retries, and registration is a no-op once the row exists.
-      await scheduleInfoCheck(payload.folder_id, payload.attempt + 1);
+      await continueInfoChecks(state, plan.delayMinutes);
       throw err;
     }
     switch (res.status) {
-      case "incomplete":
-        logger.info(`Still missing: ${res.missing.join(", ")}; checking again in ${NEXT_INFO_CHECK}`);
-        await scheduleInfoCheck(payload.folder_id, payload.attempt + 1);
+      case "incomplete": {
+        logger.info(`Still missing: ${res.missing.join(", ")}; checking again in ${plan.delayMinutes} minutes`);
+        let next = state;
+        if (plan.remind && notifier) {
+          try {
+            await notifier.notify(infoReminderText(res, now.getTime() - Date.parse(state.started_at)));
+            next = { ...state, last_reminder_at: now.toISOString() };
+            logger.info("Reminded staff");
+          } catch (err) {
+            // A failed reminder is tried again at the next check; the checks go on regardless.
+            logger.error("Could not send the staff reminder", { error: String(err) });
+          }
+        }
+        await continueInfoChecks(next, plan.delayMinutes);
         break;
+      }
       case "duplicate_phone":
         logger.error(
           `This phone number is already on ${res.other_client_id}'s row. ` +

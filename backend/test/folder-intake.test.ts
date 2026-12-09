@@ -3,7 +3,9 @@ import { MemoryCaseFiles, MemoryRegistry } from "../src/integrations/memory.js";
 import type { ClientRow } from "../src/integrations/ports.js";
 import { provisionClient } from "../src/stages/provision.js";
 import {
+  infoReminderText,
   parseClientInfo,
+  planNextInfoCheck,
   registerFromFolder,
   toE164,
   watchClientFolders,
@@ -94,14 +96,19 @@ describe("registerFromFolder", () => {
 
   it("waits while Email and Phone are blank", async () => {
     const { registry, deps } = await pendingFolder();
-    expect(await registerFromFolder("f2", deps)).toEqual({ status: "incomplete", missing: ["email", "phone"] });
+    expect(await registerFromFolder("f2", deps)).toEqual({
+      status: "incomplete",
+      missing: ["email", "phone"],
+      folder_name: "Jane Doe",
+      doc_id: expect.any(String),
+    });
     expect(registry.clients).toHaveLength(1);
   });
 
   it("waits while only part of the info is there", async () => {
     const { files, deps } = await pendingFolder();
     await fillInfo(files, "f2", "jane@example.com", "");
-    expect(await registerFromFolder("f2", deps)).toEqual({ status: "incomplete", missing: ["phone"] });
+    expect(await registerFromFolder("f2", deps)).toMatchObject({ status: "incomplete", missing: ["phone"] });
   });
 
   it("adds a paused, inactive row once the info is complete", async () => {
@@ -158,5 +165,39 @@ describe("parseClientInfo", () => {
     expect(toE164("1-303-555-0101")).toBe("+13035550101");
     expect(toE164("+44 20 7946 0958")).toBe("+442079460958");
     expect(toE164("555-0101")).toBeNull();
+  });
+});
+
+describe("planNextInfoCheck", () => {
+  const start = "2026-12-09T10:00:00Z";
+  const at = (h: number) => new Date(Date.parse(start) + h * 3_600_000);
+  const opts = { reminderAfterMs: 4 * 3_600_000, canRemind: true };
+
+  it("checks every 10 minutes for the first day, then hourly", () => {
+    expect(planNextInfoCheck({ started_at: start }, at(1), opts).delayMinutes).toBe(10);
+    expect(planNextInfoCheck({ started_at: start }, at(23.9), opts).delayMinutes).toBe(10);
+    expect(planNextInfoCheck({ started_at: start }, at(24), opts).delayMinutes).toBe(60);
+  });
+
+  it("reminds after the delay, then once a day", () => {
+    expect(planNextInfoCheck({ started_at: start }, at(3.9), opts).remind).toBe(false);
+    expect(planNextInfoCheck({ started_at: start }, at(4), opts).remind).toBe(true);
+    const reminded = { started_at: start, last_reminder_at: at(4).toISOString() };
+    expect(planNextInfoCheck(reminded, at(27.9), opts).remind).toBe(false);
+    expect(planNextInfoCheck(reminded, at(28), opts).remind).toBe(true);
+  });
+
+  it("never reminds when no channel is set up", () => {
+    expect(planNextInfoCheck({ started_at: start }, at(30), { ...opts, canRemind: false }).remind).toBe(false);
+  });
+});
+
+describe("infoReminderText", () => {
+  it("names the folder, what is missing, and links the doc", () => {
+    const m = infoReminderText({ folder_name: "Jane Doe", doc_id: "abc", missing: ["email", "phone"] }, 5 * 3_600_000);
+    expect(m.subject).toBe('BriefCase: "Jane Doe" still needs the client\'s email and phone number');
+    expect(m.text).toContain("created 5 hours ago");
+    expect(m.text).toContain("https://docs.google.com/document/d/abc/edit");
+    expect(infoReminderText({ folder_name: "X", doc_id: "d", missing: ["phone"] }, 72 * 3_600_000).text).toContain("3 days ago");
   });
 });
