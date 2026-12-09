@@ -1,5 +1,7 @@
 # Deploying BriefCase on Trigger.dev
 
+Step-by-step setup procedures for firm admins: `sops/`.
+
 Four tasks live in `backend/src/trigger/tasks.ts`:
 
 | Task | When it runs | What it does |

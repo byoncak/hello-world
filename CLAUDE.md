@@ -32,6 +32,7 @@ each containing an "Updates" doc. See _config/drive-map.md.
 - stages/05_dispatch/  — Twilio send + write last_contacted + Sent log
 - _config/, shared/, setup/ — reference material and one-time config
 - backend/             — all code; setup/trigger-dev.md for deployment
+- sops/                — step-by-step setup SOPs for firm admins
 
 ## Build Guide (for Claude Code)
 Each stages/NN/CONTEXT.md is the contract. Stage logic lives in
