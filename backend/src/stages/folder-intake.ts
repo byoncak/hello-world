@@ -132,8 +132,14 @@ export type RegisterResult =
   | { status: "registered"; client: ClientRow }
   | { status: "already_registered"; client: ClientRow }
   | { status: "incomplete"; missing: InfoField[]; folder_name: string; doc_id: string }
-  /** The phone number belongs to another client's row: a person must sort it out. */
-  | { status: "duplicate_phone"; other_client_id: string }
+  /** The phone number is on another client's row: staff must correct one of them. */
+  | {
+      status: "duplicate_phone";
+      other_client_id: string;
+      other_client_name: string;
+      folder_name: string;
+      doc_id: string;
+    }
   /** The folder was deleted or moved out of Injury Cases, or its Updates doc is gone. */
   | { status: "folder_gone" };
 
@@ -157,7 +163,15 @@ export async function registerFromFolder(
   }
 
   const dup = clients.find((c) => c.phone_e164 === info.phone_e164);
-  if (dup) return { status: "duplicate_phone", other_client_id: dup.client_id };
+  if (dup) {
+    return {
+      status: "duplicate_phone",
+      other_client_id: dup.client_id,
+      other_client_name: dup.name,
+      folder_name: folder.name.trim(),
+      doc_id: docId,
+    };
+  }
 
   const client: ClientRow = {
     client_id: nextClientId(clients),
@@ -209,16 +223,29 @@ export function planNextInfoCheck(
 
 const FIELD_LABEL: Record<InfoField, string> = { name: "name", email: "email", phone: "phone number" };
 
-/** The reminder staff get when a folder's Info section is still not filled in. */
-export function infoReminderText(r: { folder_name: string; doc_id: string; missing: InfoField[] }, waitingMs: number) {
+/** A folder BriefCase can't register yet: its info is missing, or its phone is another client's. */
+export type WaitingFolder = Extract<RegisterResult, { status: "incomplete" | "duplicate_phone" }>;
+
+/** The reminder staff get about a folder that is still waiting. */
+export function infoReminderText(r: WaitingFolder, waitingMs: number) {
   const hours = Math.floor(waitingMs / HOUR);
   const waited = hours >= 48 ? `${Math.floor(hours / 24)} days` : `${hours} hours`;
+  const link = `https://docs.google.com/document/d/${r.doc_id}/edit`;
+  if (r.status === "duplicate_phone") {
+    return {
+      subject: `BriefCase: "${r.folder_name}" has another client's phone number`,
+      text:
+        `The phone number in the Updates doc for "${r.folder_name}" is already on ` +
+        `${r.other_client_name} (${r.other_client_id}) in the Client Database. Correct the ` +
+        `number in the doc, or in the Sheet if that one is wrong, so BriefCase can add the ` +
+        `client. Waiting ${waited} so far.\n${link}`,
+    };
+  }
   const missing = r.missing.map((f) => FIELD_LABEL[f]).join(" and ");
   return {
     subject: `BriefCase: "${r.folder_name}" still needs the client's ${missing}`,
     text:
       `The client folder "${r.folder_name}" was created ${waited} ago, but its Updates doc ` +
-      `still has no ${missing}. Fill in the Info section so BriefCase can add the client:\n` +
-      `https://docs.google.com/document/d/${r.doc_id}/edit`,
+      `still has no ${missing}. Fill in the Info section so BriefCase can add the client:\n${link}`,
   };
 }

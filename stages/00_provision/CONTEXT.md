@@ -41,9 +41,9 @@ Two ways in:
 5. It then adds the Sheet row with frequency=paused and active=FALSE. Nobody is
    texted until the client opts in and staff set frequency (weekly/biweekly)
    and active=TRUE.
-6. If the phone number is already on another client's row, checks stop and the
-   run fails with an error, so a person can sort it out. If the folder is
-   deleted, checks stop.
+6. If the phone number is already on another client's row, BriefCase keeps
+   checking (and reminding, if set up) until staff correct one of the two
+   numbers. If the folder is deleted, checks stop.
 
 Code: backend/src/stages/folder-intake.ts. Both paths share a one-at-a-time
 limit when writing rows, so two new clients can't get the same client_id.

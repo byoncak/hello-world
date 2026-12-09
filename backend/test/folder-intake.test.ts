@@ -138,7 +138,13 @@ describe("registerFromFolder", () => {
   it("refuses a phone number that is already another client's", async () => {
     const { registry, files, deps } = await pendingFolder();
     await fillInfo(files, "f2", "jane@example.com", "303-555-0101");
-    expect(await registerFromFolder("f2", deps)).toEqual({ status: "duplicate_phone", other_client_id: "C001" });
+    expect(await registerFromFolder("f2", deps)).toEqual({
+      status: "duplicate_phone",
+      other_client_id: "C001",
+      other_client_name: "Maria Gonzalez",
+      folder_name: "Jane Doe",
+      doc_id: expect.any(String),
+    });
     expect(registry.clients).toHaveLength(1);
   });
 
@@ -194,10 +200,40 @@ describe("planNextInfoCheck", () => {
 
 describe("infoReminderText", () => {
   it("names the folder, what is missing, and links the doc", () => {
-    const m = infoReminderText({ folder_name: "Jane Doe", doc_id: "abc", missing: ["email", "phone"] }, 5 * 3_600_000);
+    const m = infoReminderText(
+      { status: "incomplete", folder_name: "Jane Doe", doc_id: "abc", missing: ["email", "phone"] },
+      5 * 3_600_000,
+    );
     expect(m.subject).toBe('BriefCase: "Jane Doe" still needs the client\'s email and phone number');
     expect(m.text).toContain("created 5 hours ago");
     expect(m.text).toContain("https://docs.google.com/document/d/abc/edit");
-    expect(infoReminderText({ folder_name: "X", doc_id: "d", missing: ["phone"] }, 72 * 3_600_000).text).toContain("3 days ago");
+    expect(
+      infoReminderText({ status: "incomplete", folder_name: "X", doc_id: "d", missing: ["phone"] }, 72 * 3_600_000).text,
+    ).toContain("3 days ago");
+  });
+
+  it("says whose number it is when the phone is a duplicate", () => {
+    const m = infoReminderText(
+      {
+        status: "duplicate_phone",
+        other_client_id: "C002",
+        other_client_name: "Bruce Wayne",
+        folder_name: "Test Folder 3",
+        doc_id: "d",
+      },
+      4 * 3_600_000,
+    );
+    expect(m.subject).toBe('BriefCase: "Test Folder 3" has another client\'s phone number');
+    expect(m.text).toContain("Bruce Wayne (C002)");
+  });
+
+  it("registers the folder once its duplicate phone is corrected", async () => {
+    const s = setup();
+    s.files.seedEmptyFolder("f2", "Jane Doe", TEN_MIN_AGO);
+    await watchClientFolders(s.deps, OPTS);
+    await fillInfo(s.files, "f2", "jane@example.com", "303-555-0101");
+    expect((await registerFromFolder("f2", s.deps)).status).toBe("duplicate_phone");
+    await fillInfo(s.files, "f2", "jane@example.com", "720-555-0199");
+    expect((await registerFromFolder("f2", s.deps)).status).toBe("registered");
   });
 });

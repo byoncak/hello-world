@@ -163,8 +163,16 @@ export const checkClientInfoTask = task({
       throw err;
     }
     switch (res.status) {
-      case "incomplete": {
-        logger.info(`Still missing: ${res.missing.join(", ")}; checking again in ${plan.delayMinutes} minutes`);
+      case "incomplete":
+      case "duplicate_phone": {
+        if (res.status === "incomplete") {
+          logger.info(`Still missing: ${res.missing.join(", ")}; checking again in ${plan.delayMinutes} minutes`);
+        } else {
+          // Staff must correct one of the two numbers; keep checking until they do.
+          logger.warn(
+            `This phone number is already on ${res.other_client_id}'s row; checking again in ${plan.delayMinutes} minutes`,
+          );
+        }
         let next = state;
         if (plan.remind && notifier) {
           try {
@@ -179,13 +187,6 @@ export const checkClientInfoTask = task({
         await continueInfoChecks(next, plan.delayMinutes);
         break;
       }
-      case "duplicate_phone":
-        logger.error(
-          `This phone number is already on ${res.other_client_id}'s row. ` +
-            "Fix the Updates doc or the Sheet; checks for this folder have stopped.",
-          { folder_id: payload.folder_id },
-        );
-        break;
       case "registered":
         logger.info(`Added ${res.client.client_id}; waiting on the client's opt-in`, { client: res.client });
         break;
